@@ -15,3 +15,5 @@ jobs:
           test -s profile/icon.png
           test -s profile/README.md
           git diff --check
+      - name: Exercise delivery without network access
+        run: python3 -B -m unittest discover -s scripts

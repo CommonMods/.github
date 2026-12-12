@@ -68,6 +68,8 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           set -o pipefail
+          mkdir -p "loaders/$LOADER/run"
+          echo 'onboardAccessibility:false' > "loaders/$LOADER/run/options.txt"
           timeout 12m xvfb-run -a ./tools/build "$LOADER" "$GAME" runClient -Psmoke | tee "$RUNNER_TEMP/client.log"
           grep -F 'COMMONMODS_CLIENT_READY' "$RUNNER_TEMP/client.log"
   gate:
