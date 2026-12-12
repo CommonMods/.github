@@ -43,6 +43,10 @@ def target(repository, loader, game, changelog):
         "changelog": changelog,
         "changelogType": "markdown",
     }
+    if loader == "fabric":
+        metadata["relations"] = {"projects": [
+            {"slug": "fabric-api", "type": "requiredDependency"}
+        ]}
     return filename, f"v{version}", metadata
 
 

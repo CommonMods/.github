@@ -15,6 +15,12 @@ import deliver
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_only_fabric_requires_resource_loader(self):
+        self.assertEqual(self.target[2]["relations"]["projects"],
+                         [{"slug": "fabric-api", "type": "requiredDependency"}])
+        neo = deliver.target("CommonMods/f2-snips", "neoforge", "26.4", "Test")
+        self.assertNotIn("relations", neo[2])
+
     def setUp(self):
         output = redirect_stdout(io.StringIO())
         output.__enter__()
