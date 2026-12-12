@@ -1,0 +1,17 @@
+name: Organization
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate workflows and issue forms
+        run: |
+          ruby -ryaml -e 'ARGV.each { |path| YAML.parse_file(path) }' .github/workflows/*.yml ISSUE_TEMPLATE/*.yml
+          test -s profile/icon.png
+          test -s profile/README.md
+          git diff --check

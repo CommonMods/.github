@@ -1,0 +1,85 @@
+name: Mod verification
+on:
+  workflow_call:
+    inputs:
+      clients:
+        type: boolean
+        default: true
+      smoke:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - run: ./gradlew check --no-daemon
+      - id: targets
+        run: python3 tools/check.py >> "$GITHUB_OUTPUT"
+  build:
+    if: inputs.clients
+    needs: quality
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.quality.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jdk }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Build installable JAR
+        env:
+          LOADER: ${{ matrix.loader }}
+          GAME: ${{ matrix.mc }}
+        run: |
+          ./tools/build "$LOADER" "$GAME" build
+          python3 tools/check.py "$LOADER" "$GAME"
+      - name: Start the client in a virtual display
+        if: inputs.smoke
+        env:
+          LOADER: ${{ matrix.loader }}
+          GAME: ${{ matrix.mc }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -o pipefail
+          timeout 12m xvfb-run -a ./tools/build "$LOADER" "$GAME" runClient -Psmoke | tee "$RUNNER_TEMP/client.log"
+          grep -F 'COMMONMODS_CLIENT_READY' "$RUNNER_TEMP/client.log"
+  gate:
+    if: always()
+    needs: [quality, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all required results
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          BUILD: ${{ needs.build.result }}
+          CLIENTS: ${{ inputs.clients }}
+        run: |
+          test "$QUALITY" = success
+          if [ "$CLIENTS" = true ]; then test "$BUILD" = success; fi
