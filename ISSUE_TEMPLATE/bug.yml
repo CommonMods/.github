@@ -1,0 +1,28 @@
+name: Bug report
+description: Report a crash or unexpected behavior
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Minecraft, loader and mod versions
+      placeholder: Minecraft 1.20.1, Forge 47.4.28, mod version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include other mods needed to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove player names, server addresses, local paths and access tokens.
