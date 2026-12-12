@@ -11,7 +11,7 @@ jobs:
           persist-credentials: false
       - name: Validate workflows and issue forms
         run: |
-          ruby -ryaml -e 'ARGV.each { |path| YAML.parse_file(path) }' .github/workflows/*.yml ISSUE_TEMPLATE/*.yml
+          ruby -ryaml -e 'ARGV.each { |path| YAML.parse_file(path) }' .github/workflows/*.yml .github/ISSUE_TEMPLATE/*.yml
           test -s profile/icon.png
           test -s profile/README.md
           git diff --check
