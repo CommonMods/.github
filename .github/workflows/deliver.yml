@@ -1,0 +1,115 @@
+name: Prepare or publish a Minecraft build
+on:
+  workflow_call:
+    inputs:
+      loader:
+        type: string
+        required: true
+      mc:
+        type: string
+        required: true
+      workflows_sha:
+        description: The full commit of CommonMods/.github used by the caller.
+        type: string
+        required: true
+      preview:
+        type: boolean
+        default: true
+      changelog:
+        description: Release notes for the whole tag. Required to publish.
+        type: string
+        default: ''
+permissions:
+  contents: read
+env:
+  LOADER: ${{ inputs.loader }}
+  GAME: ${{ inputs.mc }}
+  CHANGELOG: ${{ inputs.changelog }}
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' && github.repository_owner == 'CommonMods'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.candidate.outputs.sha256 }}
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check workflow and target
+        env:
+          PIN: ${{ inputs.workflows_sha }}
+        run: |
+          [[ "$PIN" =~ ^[0-9a-f]{40}$ ]]
+          grep -Fq "CommonMods/.github/.github/workflows/deliver.yml@$PIN" .github/workflows/*.yml
+          [[ "$GAME" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]
+          [[ "$LOADER" =~ ^(forge|neoforge|fabric)$ ]]
+          jq -e --arg game "$GAME" --arg loader "$LOADER" '.[$game][$loader] != null' versions/targets.json
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: CommonMods/.github
+          ref: ${{ inputs.workflows_sha }}
+          path: .commonmods
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+            25
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Test and build
+        run: |
+          ./gradlew check --no-daemon
+          if [ "$LOADER" = forge ]; then export JAVA_HOME="$JAVA_HOME_17_X64"; fi
+          ./tools/build "$LOADER" "$GAME" build
+          python3 tools/check.py "$LOADER" "$GAME"
+      - name: Prepare a single verified file
+        id: candidate
+        run: python3 -I .commonmods/scripts/deliver.py prepare "$RUNNER_TEMP/candidate"
+      - name: Hold the reviewed build for the release job
+        id: archive
+        if: ${{ !inputs.preview && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-${{ inputs.loader }}-${{ inputs.mc }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/*.jar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  publish:
+    if: ${{ !inputs.preview && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_owner == 'CommonMods' }}
+    needs: package
+    environment: release
+    concurrency: delivery-${{ github.repository }}-${{ inputs.loader }}-${{ inputs.mc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: CommonMods/.github
+          ref: ${{ inputs.workflows_sha }}
+          path: .commonmods
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          path: ${{ runner.temp }}/candidate
+          merge-multiple: true
+      - name: Publish the previously checked bytes
+        env:
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: python3 -I .commonmods/scripts/deliver.py publish "$RUNNER_TEMP/candidate"
