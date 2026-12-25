@@ -68,13 +68,15 @@ jobs:
           if dpkg --compare-versions "$GAME" lt 26.3; then exit 0; fi
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            mesa-vulkan-drivers libgl1-mesa-dri libegl-mesa0
+            mesa-vulkan-drivers libgl1-mesa-dri libegl1 libegl-mesa0
       - name: Start the client in a virtual display
         if: inputs.smoke
         env:
           LOADER: ${{ matrix.loader }}
           GAME: ${{ matrix.mc }}
           LIBGL_ALWAYS_SOFTWARE: '1'
+          # Minecraft 26.4 skips CPU Vulkan devices unless explicitly allowed.
+          JAVA_TOOL_OPTIONS: '-Drenderpearl.vulkan.allowcpudevice=true'
           # SDL 3 can use EGL when Xvfb has no matching GLX visual.
           SDL_VIDEO_DRIVER: x11
           SDL_VIDEO_FORCE_EGL: '1'
