@@ -28,8 +28,22 @@ jobs:
             25
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
-          cache-read-only: true
-      - run: ./gradlew check --no-daemon
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/check.log"
+          if ./gradlew check --no-daemon 2>&1 | tee "$log"; then
+            exit 0
+          else
+            result=$?
+          fi
+          # Retry a dependency rate limit once. Assertion failures remain final.
+          grep -Eq '^> Could not resolve all .* for configuration ' "$log" || exit "$result"
+          grep -Eq '^ +> Received status code 429 ' "$log" || exit "$result"
+          echo "Dependency downloads rate limited. Retrying once in 90 seconds."
+          sleep 90
+          ./gradlew check --no-daemon
       - id: targets
         run: python3 tools/check.py >> "$GITHUB_OUTPUT"
   build:
